@@ -19,5 +19,33 @@ export function getGeminiClient() {
 }
 
 export function getGeminiModel() {
-  return process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  return process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+}
+
+export async function generateContentWithRetry(params, maxAttempts = 3) {
+  const ai = getGeminiClient();
+  let lastError;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (err) {
+      lastError = err;
+      const msg = String(err?.message || '');
+      const isTransient =
+        msg.includes('503') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('429') ||
+        msg.includes('RESOURCE_EXHAUSTED');
+
+      if (!isTransient || attempt === maxAttempts) {
+        throw err;
+      }
+
+      const delayMs = 1000 * Math.pow(2, attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  throw lastError;
 }

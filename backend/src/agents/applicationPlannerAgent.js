@@ -1,5 +1,5 @@
 import { Type } from '@google/genai';
-import { getGeminiClient, getGeminiModel } from '../config/gemini.js';
+import { generateContentWithRetry, getGeminiModel } from '../config/gemini.js';
 import { applicationTrackerTool } from '../tools/applicationTrackerTool.js';
 import { emailDraftGeneratorTool } from '../tools/emailDraftGeneratorTool.js';
 
@@ -22,7 +22,6 @@ const checklistSchema = {
 };
 
 export async function generateTailoredChecklist({ extracted, profile, evaluation }) {
-  const ai = getGeminiClient();
   const model = getGeminiModel();
 
   const prompt = `Create a 5-step actionable application checklist for a student applying to:
@@ -35,7 +34,7 @@ Student Skills: ${(profile.skills || []).join(', ')}
 
 Return JSON with "checklist", an array of 5 concise items with "task" and "category" (e.g. "Resume", "Preparation", "Portal", "Verification").`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry({
     model,
     contents: prompt,
     config: {

@@ -1,5 +1,5 @@
 import { Type } from '@google/genai';
-import { getGeminiClient, getGeminiModel } from '../config/gemini.js';
+import { generateContentWithRetry, getGeminiModel } from '../config/gemini.js';
 
 const emailSchema = {
   type: Type.OBJECT,
@@ -11,7 +11,6 @@ const emailSchema = {
 };
 
 export async function emailDraftGeneratorTool({ opportunity, profile }) {
-  const ai = getGeminiClient();
   const model = getGeminiModel();
 
   const prompt = `Draft a concise, professional placement application email for a college student.
@@ -30,7 +29,7 @@ Target Opportunity:
 
 Return JSON with "subject" and "body". Keep the body under 180 words, polite, specific to the matched skills, and ready for the student to review before sending.`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry({
     model,
     contents: prompt,
     config: {

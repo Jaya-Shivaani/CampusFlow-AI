@@ -1,5 +1,5 @@
 import { Type } from '@google/genai';
-import { getGeminiClient, getGeminiModel } from '../config/gemini.js';
+import { generateContentWithRetry, getGeminiModel } from '../config/gemini.js';
 
 const eligibilitySchema = {
   type: Type.OBJECT,
@@ -79,7 +79,6 @@ export async function eligibilityEvaluationTool({ extracted, profile }) {
   }
 
   // Use Gemini for nuanced degree/branch/criteria evaluation & clear explanation
-  const ai = getGeminiClient();
   const model = getGeminiModel();
 
   const prompt = `Evaluate whether this student is eligible for the placement opportunity.
@@ -101,7 +100,7 @@ Opportunity Criteria:
 
 Return JSON with status ("Eligible", "Not Eligible", or "Needs Manual Review"), a clear 2-3 sentence reasoning referencing the student's actual CGPA, batch, degree, and skill match, and confidenceScore (0 to 1).`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry({
     model,
     contents: prompt,
     config: {

@@ -40,7 +40,7 @@ router.get('/health', (req, res) => {
     ok: dbReady,
     database: dbReady ? 'connected' : 'disconnected',
     geminiConfigured,
-    model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+    model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     timestamp: new Date().toISOString(),
   });
 });

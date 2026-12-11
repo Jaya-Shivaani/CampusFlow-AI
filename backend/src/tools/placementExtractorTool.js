@@ -1,5 +1,5 @@
 import { Type } from '@google/genai';
-import { getGeminiClient, getGeminiModel } from '../config/gemini.js';
+import { generateContentWithRetry, getGeminiModel } from '../config/gemini.js';
 
 const extractionSchema = {
   type: Type.OBJECT,
@@ -77,7 +77,6 @@ export async function placementExtractorTool({ rawText }) {
     throw new Error('Notification text is too short or invalid to extract placement details.');
   }
 
-  const ai = getGeminiClient();
   const model = getGeminiModel();
 
   const prompt = `You are a precise placement notification parser for college students.
@@ -95,7 +94,7 @@ Notification Text:
 ${rawText.trim()}
 """`;
 
-  const response = await ai.models.generateContent({
+  const response = await generateContentWithRetry({
     model,
     contents: prompt,
     config: {
