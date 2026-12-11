@@ -98,7 +98,8 @@ Opportunity Criteria:
 - Required Skills: ${requiredSkills.join(', ')}
 - Matched Skills: ${matchedSkills.join(', ')}
 
-Return JSON with status ("Eligible", "Not Eligible", or "Needs Manual Review"), a clear 2-3 sentence reasoning referencing the student's actual CGPA, batch, degree, and skill match, and confidenceScore (0 to 1).`;
+Return JSON with status ("Eligible", "Not Eligible", or "Needs Manual Review"), a clear 2-3 sentence reasoning referencing the student's actual CGPA, batch, degree, and skill match, and confidenceScore (0 to 1).
+Rule: If the student meets all hard academic criteria (degree/branch, CGPA >= minimum, graduation year, backlogs) and matches core role skills, classify as "Eligible" (even if a few secondary/optional skills are missing — those will be added to their preparation checklist). Only use "Not Eligible" for failed criteria, and "Needs Manual Review" if criteria are genuinely ambiguous or missing.`;
 
   const response = await generateContentWithRetry({
     model,
