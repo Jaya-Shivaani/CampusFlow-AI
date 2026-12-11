@@ -12,8 +12,8 @@ const feedbackSchema = new mongoose.Schema(
 
 const studentProfileSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, default: 'Aarav Sharma' },
-    email: { type: String, required: true, default: 'aarav.sharma@campus.edu' },
+    name: { type: String, required: true, default: 'Shivaani' },
+    email: { type: String, required: true, default: 'shivaani@campus.edu' },
     college: { type: String, default: 'National Institute of Technology' },
     degree: { type: String, default: 'B.Tech' },
     branch: { type: String, default: 'Computer Science and Engineering' },

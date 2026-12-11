@@ -5,8 +5,8 @@ export async function profileRetrievalTool() {
 
   if (!profile) {
     profile = await StudentProfile.create({
-      name: 'Aarav Sharma',
-      email: 'aarav.sharma@campus.edu',
+      name: 'Shivaani',
+      email: 'shivaani@campus.edu',
       college: 'National Institute of Technology',
       degree: 'B.Tech',
       branch: 'Computer Science and Engineering',
