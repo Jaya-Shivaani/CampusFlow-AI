@@ -9,6 +9,7 @@ export default function AgentWorkspacePage({ activeRunId, onSelectRun }) {
   const [approvals, setApprovals] = useState([]);
   const [noteById, setNoteById] = useState({});
   const [decidingId, setDecidingId] = useState(null);
+  const [lastReceipt, setLastReceipt] = useState(null);
 
   const loadData = async () => {
     const [allRuns, allApprovals] = await Promise.all([
@@ -43,7 +44,10 @@ export default function AgentWorkspacePage({ activeRunId, onSelectRun }) {
   const handleDecision = async (approvalId, decision) => {
     try {
       setDecidingId(approvalId);
-      await api.decideApproval(approvalId, decision, noteById[approvalId] || '');
+      const res = await api.decideApproval(approvalId, decision, noteById[approvalId] || '');
+      if (res?.deliveryReceipt) {
+        setLastReceipt(res.deliveryReceipt);
+      }
       await loadData();
     } finally {
       setDecidingId(null);
@@ -77,6 +81,25 @@ export default function AgentWorkspacePage({ activeRunId, onSelectRun }) {
             Human Approval Queue ({pendingApprovals.length} pending)
           </h3>
         </div>
+
+        {lastReceipt && (
+          <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong>Email Dispatched ({lastReceipt.transportMode}):</strong> Sent to{' '}
+              <code>{lastReceipt.to}</code> (Message-ID: <code>{lastReceipt.messageId}</code>)
+            </div>
+            {lastReceipt.previewUrl && (
+              <a
+                href={lastReceipt.previewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-500"
+              >
+                View Sent Email
+              </a>
+            )}
+          </div>
+        )}
 
         {pendingApprovals.length === 0 ? (
           <p className="text-xs text-slate-400">

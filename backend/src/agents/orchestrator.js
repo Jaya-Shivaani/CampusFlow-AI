@@ -17,6 +17,7 @@ import { emailDraftGeneratorTool } from '../tools/emailDraftGeneratorTool.js';
 import { PlacementOpportunity } from '../models/PlacementOpportunity.js';
 import { profileRetrievalTool } from '../tools/profileRetrievalTool.js';
 import { exportTrackerCsv } from '../tools/applicationTrackerTool.js';
+import { dispatchWebhookTool } from '../tools/actionDispatchTool.js';
 
 export async function executePlacementAgentWorkflow({
   pdfBuffer = null,
@@ -201,40 +202,65 @@ async function runAutonomousLoop(runId, { pdfBuffer, fileName, rawText, sourceTy
         durationMs: Date.now() - t5,
       });
 
-      // 7. HUMAN SAFETY GATE: Create approval request for email draft
+      // 7. HUMAN SAFETY GATE: Create approval request for recruiter email draft
       let finalStatus = 'completed';
       if (planResult.emailDraft) {
+        const recruiterTarget = planResult.emailDraft.recipientHint;
         await ApprovalRequest.create({
           opportunityId: planResult.opportunity._id,
           runId,
           actionType: 'send_email_draft',
-          title: `Approve Application Email Draft — ${extracted.companyName}`,
-          description: `Review personalized application email for ${extracted.jobRole} before sending.`,
-          proposedPayload: planResult.emailDraft,
+          title: `Approve Application Email → Recruiter (${extracted.companyName})`,
+          description: `Routed to Recruiter (${recruiterTarget}) for ${extracted.jobRole}. Approving will dispatch the email via SMTP.`,
+          proposedPayload: {
+            ...planResult.emailDraft,
+            routingChannel: 'Recruiter / Hiring Team',
+          },
           status: 'pending',
         });
         finalStatus = 'awaiting_approval';
 
         await logExecutionStep(runId, {
           stepKey: 'approval_requested',
-          title: 'Human approval requested',
+          title: 'Routed to Recruiter (Awaiting Approval)',
           phase: 'Remember',
           agentModule: 'Safety & Approval Gate',
-          toolUsed: 'Approval Queue',
+          toolUsed: 'Email Dispatch Router',
           status: 'awaiting_approval',
-          message:
-            'Paused before external communication. Personalized email draft queued for user approval.',
+          message: `Routed personalized application email to Recruiter (${recruiterTarget}). Queued for human approval before SMTP send.`,
         });
       }
+
+      await dispatchWebhookTool({
+        event: 'opportunity_eligible',
+        channel: 'student_notifications',
+        payload: {
+          company: extracted.companyName,
+          role: extracted.jobRole,
+          deadline: extracted.deadlineText,
+        },
+      });
 
       await finalizeExecutionRun(runId, {
         opportunityId: planResult.opportunity._id,
         status: finalStatus,
         currentPhase: 'Remember',
-        agentDecision: `Eligible for ${extracted.companyName} (${extracted.jobRole}). Application workflow prepared and awaiting user approval on email draft.`,
+        agentDecision: `Eligible for ${extracted.companyName} (${extracted.jobRole}). Routed email draft to Recruiter (${planResult.emailDraft?.recipientHint || 'portal'}) and scheduled .ICS + Google Calendar reminder.`,
         timeSavedMinutes: 28,
       });
     } else if (evaluation.eligibilityStatus === 'Not Eligible') {
+      const mentorTarget = profile.mentorEmail || 'mentor@campus.edu';
+      await dispatchWebhookTool({
+        event: 'opportunity_ineligible',
+        channel: 'mentor_digest',
+        payload: {
+          company: extracted.companyName,
+          role: extracted.jobRole,
+          mentor: mentorTarget,
+          reason: evaluation.eligibilityReasoning,
+        },
+      });
+
       await logExecutionStep(runId, {
         stepKey: 'tracker_updated',
         title: 'Tracker updated (Ineligible)',
@@ -242,69 +268,71 @@ async function runAutonomousLoop(runId, { pdfBuffer, fileName, rawText, sourceTy
         agentModule: 'Application Planner',
         toolUsed: 'Application Tracker Tool (MongoDB + CSV)',
         status: 'completed',
-        message: `Logged ${extracted.companyName} as "Ineligible" and prevented invalid application workflow.`,
+        message: `Logged ${extracted.companyName} as "Ineligible" and prevented invalid recruiter outreach.`,
         durationMs: Date.now() - t4,
       });
 
       await logExecutionStep(runId, {
         stepKey: 'workflow_halted',
-        title: 'Application workflow prevented',
+        title: 'Routed to Mentor Digest & Halted',
         phase: 'Remember',
         agentModule: 'Eligibility Checker',
-        toolUsed: 'Safety Guardrail',
+        toolUsed: 'Safety Guardrail & Router',
         status: 'completed',
-        message: `Halted checklist, reminder, and email drafting: ${evaluation.eligibilityReasoning}`,
+        message: `Routed eligibility gap summary to Mentor (${mentorTarget}) and halted application/email workflow: ${evaluation.eligibilityReasoning}`,
       });
 
       await finalizeExecutionRun(runId, {
         opportunityId: planResult.opportunity._id,
         status: 'halted_ineligible',
         currentPhase: 'Remember',
-        agentDecision: `Ineligible: ${evaluation.eligibilityReasoning}`,
+        agentDecision: `Ineligible — Routed summary to Mentor (${mentorTarget}) and blocked recruiter application: ${evaluation.eligibilityReasoning}`,
         timeSavedMinutes: 15,
       });
     } else {
-      // Needs Manual Review
-      await logExecutionStep(runId, {
-        stepKey: 'tracker_updated',
-        title: 'Tracker updated (Needs Review)',
-        phase: 'Execute',
-        agentModule: 'Application Planner',
-        toolUsed: 'Application Tracker Tool (MongoDB + CSV)',
-        status: 'completed',
-        message: `Saved ${extracted.companyName} as "Needs Review" due to incomplete eligibility criteria.`,
-        durationMs: Date.now() - t4,
-      });
+      // Needs Manual Review → Route clarification request to Placement Cell (TPO)
+      const tpoEmail = profile.placementCellEmail || 'tpo@campus.edu';
+      const missingText =
+        extracted.missingInformation?.length > 0
+          ? extracted.missingInformation.join(', ')
+          : 'CGPA cutoff, eligible graduation batch, and application link';
+
+      const clarificationEmail = {
+        recipientHint: tpoEmail,
+        subject: `Clarification Request: ${extracted.companyName} — ${extracted.jobRole} Eligibility`,
+        body: `Dear Placement Cell,\n\nRegarding the placement notification for ${extracted.companyName} (${extracted.jobRole}), could you please clarify the following missing details before I submit my application?\n\nMissing / Ambiguous Details: ${missingText}\n\nThank you,\n${profile.name} (${profile.degree} ${profile.branch}, ${profile.graduationYear} Batch)`,
+        routingChannel: 'Placement Cell (TPO)',
+      };
 
       await ApprovalRequest.create({
         opportunityId: planResult.opportunity._id,
         runId,
         actionType: 'manual_eligibility_review',
-        title: `Manual Verification Required — ${extracted.companyName}`,
-        description: evaluation.eligibilityReasoning,
+        title: `Manual Verification → Placement Cell (${extracted.companyName})`,
+        description: `${evaluation.eligibilityReasoning} Approving sends a clarification email to the Placement Cell (${tpoEmail}) and unlocks the application workflow.`,
         proposedPayload: {
           missingInformation: extracted.missingInformation,
           eligibilityCriteria: extracted.eligibilityCriteria,
+          ...clarificationEmail,
         },
         status: 'pending',
       });
 
       await logExecutionStep(runId, {
         stepKey: 'manual_review_requested',
-        title: 'Manual verification requested',
+        title: 'Routed to Placement Cell (TPO)',
         phase: 'Remember',
         agentModule: 'Safety & Approval Gate',
-        toolUsed: 'Approval Queue',
+        toolUsed: 'TPO Clarification Router',
         status: 'awaiting_approval',
-        message:
-          'Agent refused to guess missing criteria. Created manual verification request for user.',
+        message: `Agent refused to guess missing criteria (${missingText}). Routed clarification draft to Placement Cell (${tpoEmail}) for user approval.`,
       });
 
       await finalizeExecutionRun(runId, {
         opportunityId: planResult.opportunity._id,
         status: 'awaiting_approval',
         currentPhase: 'Remember',
-        agentDecision: `Needs Manual Review: ${evaluation.eligibilityReasoning}`,
+        agentDecision: `Needs Manual Review — Routed clarification request to Placement Cell (${tpoEmail}): ${evaluation.eligibilityReasoning}`,
         timeSavedMinutes: 18,
       });
     }

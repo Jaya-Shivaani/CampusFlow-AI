@@ -15,6 +15,7 @@ import { profileRetrievalTool } from '../tools/profileRetrievalTool.js';
 import { exportTrackerCsv, TRACKER_CSV_PATH } from '../tools/applicationTrackerTool.js';
 import { subscribeToRun, logExecutionStep, finalizeExecutionRun } from '../tools/executionLoggerTool.js';
 import { recordFeedbackInMemory } from '../agents/profileMemoryManager.js';
+import { sendRealEmailTool, dispatchWebhookTool } from '../tools/actionDispatchTool.js';
 
 const router = express.Router();
 
@@ -354,16 +355,46 @@ router.post('/approvals/:id/decide', async (req, res, next) => {
     await approval.save();
 
     const opportunity = await PlacementOpportunity.findById(approval.opportunityId);
+    let deliveryReceipt = null;
 
     if (approval.actionType === 'send_email_draft' && opportunity) {
       opportunity.emailDraft.approvalStatus = decision;
       if (decision === 'approved') {
+        const to = approval.proposedPayload?.recipientHint || opportunity.emailDraft?.recipientHint;
+        const subject = approval.proposedPayload?.subject || opportunity.emailDraft?.subject;
+        const body = approval.proposedPayload?.body || opportunity.emailDraft?.body;
+
+        deliveryReceipt = await sendRealEmailTool({ to, subject, body });
+        approval.proposedPayload = {
+          ...approval.proposedPayload,
+          deliveryReceipt,
+        };
+        await approval.save();
+
+        await dispatchWebhookTool({
+          event: 'email_dispatched',
+          channel: 'recruiter_outreach',
+          payload: deliveryReceipt,
+        });
+
         opportunity.trackerStatus = 'Applied';
       }
       await opportunity.save();
       await exportTrackerCsv();
     } else if (approval.actionType === 'manual_eligibility_review' && opportunity) {
       if (decision === 'approved') {
+        if (approval.proposedPayload?.recipientHint && approval.proposedPayload?.subject) {
+          deliveryReceipt = await sendRealEmailTool({
+            to: approval.proposedPayload.recipientHint,
+            subject: approval.proposedPayload.subject,
+            body: approval.proposedPayload.body,
+          });
+          approval.proposedPayload = {
+            ...approval.proposedPayload,
+            deliveryReceipt,
+          };
+          await approval.save();
+        }
         await completeApprovedManualReview(opportunity._id);
       } else {
         opportunity.eligibilityStatus = 'Not Eligible';
@@ -377,12 +408,19 @@ router.post('/approvals/:id/decide', async (req, res, next) => {
     if (approval.runId) {
       await logExecutionStep(approval.runId, {
         stepKey: `human_${decision}`,
-        title: `User ${decision} action`,
+        title: deliveryReceipt
+          ? `Email sent via ${deliveryReceipt.transportMode} (${deliveryReceipt.to})`
+          : `User ${decision} action`,
         phase: 'Remember',
-        agentModule: 'Safety & Approval Gate',
-        toolUsed: 'Human-in-the-Loop',
+        agentModule: 'Action Dispatcher & Safety Gate',
+        toolUsed: deliveryReceipt ? 'Nodemailer SMTP Tool' : 'Human-in-the-Loop',
         status: 'completed',
-        message: `${approval.title} was ${decision}${note ? ` (Note: ${note})` : ''}.`,
+        message: deliveryReceipt
+          ? `Dispatched to ${deliveryReceipt.to} (Message-ID: ${deliveryReceipt.messageId})${
+              deliveryReceipt.previewUrl ? ` — Preview: ${deliveryReceipt.previewUrl}` : ''
+            }`
+          : `${approval.title} was ${decision}${note ? ` (Note: ${note})` : ''}.`,
+        details: deliveryReceipt || null,
       });
 
       await finalizeExecutionRun(approval.runId, {
@@ -396,7 +434,7 @@ router.post('/approvals/:id/decide', async (req, res, next) => {
       note: note || `User ${decision} ${approval.actionType}`,
     });
 
-    res.json({ approval, opportunity });
+    res.json({ approval, opportunity, deliveryReceipt });
   } catch (err) {
     next(err);
   }

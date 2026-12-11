@@ -69,6 +69,14 @@ export async function reminderGeneratorTool({ opportunity }) {
     location: opportunity.applicationLink || opportunity.location,
   });
 
+  const start = new Date(dueDate.getTime() - 60 * 60 * 1000);
+  const gcalDates = `${formatICSDate(start)}/${formatICSDate(dueDate)}`;
+  const googleCalendarUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
+    title
+  )}&dates=${encodeURIComponent(gcalDates)}&details=${encodeURIComponent(
+    description
+  )}&location=${encodeURIComponent(opportunity.applicationLink || opportunity.location || '')}`;
+
   const reminder = await Reminder.create({
     opportunityId: opportunity._id,
     companyName: opportunity.companyName,
@@ -80,6 +88,7 @@ export async function reminderGeneratorTool({ opportunity }) {
     priority: 'High',
     status: 'Active',
     icsContent,
+    googleCalendarUrl,
   });
 
   return reminder;

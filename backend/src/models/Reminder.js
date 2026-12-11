@@ -16,6 +16,7 @@ const reminderSchema = new mongoose.Schema(
     priority: { type: String, enum: ['High', 'Medium', 'Low'], default: 'High' },
     status: { type: String, enum: ['Active', 'Completed', 'Dismissed'], default: 'Active' },
     icsContent: { type: String, default: '' },
+    googleCalendarUrl: { type: String, default: '' },
   },
   { timestamps: true }
 );

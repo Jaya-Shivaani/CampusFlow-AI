@@ -14,6 +14,8 @@ const studentProfileSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, default: 'Shivaani' },
     email: { type: String, required: true, default: 'shivaani@campus.edu' },
+    placementCellEmail: { type: String, default: 'tpo@campus.edu' },
+    mentorEmail: { type: String, default: 'mentor@campus.edu' },
     college: { type: String, default: 'National Institute of Technology' },
     degree: { type: String, default: 'B.Tech' },
     branch: { type: String, default: 'Computer Science and Engineering' },

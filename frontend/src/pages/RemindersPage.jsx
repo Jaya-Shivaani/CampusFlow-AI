@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Download, CheckCircle2, BellOff } from 'lucide-react';
+import { Calendar, Download, CheckCircle2, BellOff, ExternalLink } from 'lucide-react';
 import { api } from '../api/client';
 
 export default function RemindersPage() {
@@ -77,6 +77,16 @@ export default function RemindersPage() {
                 >
                   <Download className="w-3.5 h-3.5" /> Download .ICS
                 </a>
+                {rem.googleCalendarUrl && (
+                  <a
+                    href={rem.googleCalendarUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Add to Google Calendar
+                  </a>
+                )}
                 {rem.status === 'Active' && (
                   <>
                     <button
