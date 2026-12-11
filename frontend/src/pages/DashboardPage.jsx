@@ -71,9 +71,18 @@ export default function DashboardPage({ onNavigate, onRunStarted }) {
   }
 
   if (error) {
+    const isBackendDown = error.includes('500') || error.includes('Failed to fetch');
     return (
-      <div className="p-6 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-sm">
-        Failed to load dashboard: {error}
+      <div className="p-6 bg-rose-50 border border-rose-200 rounded-2xl text-rose-800 text-sm space-y-2">
+        <p className="font-bold">Failed to load dashboard: {error}</p>
+        {isBackendDown && (
+          <p className="text-xs text-rose-700 leading-relaxed">
+            The backend server on <code className="px-1.5 py-0.5 bg-rose-100 rounded">http://localhost:5000</code> is not responding.
+            Ensure MongoDB is running (<code className="px-1.5 py-0.5 bg-rose-100 rounded">Start-Service MongoDB</code> in an Admin PowerShell),
+            <code className="px-1.5 py-0.5 bg-rose-100 rounded">backend/.env</code> is created from <code className="px-1.5 py-0.5 bg-rose-100 rounded">.env.example</code>,
+            and <code className="px-1.5 py-0.5 bg-rose-100 rounded">npm run dev</code> is running inside <code className="px-1.5 py-0.5 bg-rose-100 rounded">backend/</code>.
+          </p>
+        )}
       </div>
     );
   }
